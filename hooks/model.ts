@@ -1,6 +1,7 @@
 import type { AgentInfo } from 'claude-code'
 
 import type { Action, Board, Filter, Happening, Job, Loop, Main, Status, Step } from '../types'
+import { block } from './text'
 
 const MAX_AGENTS = 40
 const MAX_JOBS = 30
@@ -221,7 +222,7 @@ export function upsertLoop(board: Board, seed: LoopSeed, now: number): Loop {
 
   // The oldest that is over goes first; one that runs is never dropped.
   while (board.agents.length > MAX_AGENTS) {
-    const index = board.agents.findIndex(one => hasEnded(one.status))
+    const index = board.agents.findIndex(one => hasEnded(one.status) && one.id !== board.pinned)
     if (index < 0) break
     board.agents.splice(index, 1)
   }
@@ -342,7 +343,7 @@ export function startJob(board: Board, job: Job): Job {
   board.jobs.push(job)
 
   while (board.jobs.length > MAX_JOBS) {
-    const index = board.jobs.findIndex(one => hasEnded(one.status))
+    const index = board.jobs.findIndex(one => hasEnded(one.status) && one.id !== board.pinned && (!board.pinned || one.loopId !== board.pinned))
     if (index < 0) break
     board.jobs.splice(index, 1)
   }
@@ -402,7 +403,7 @@ export function reconcileJobs(board: Board, listed: readonly Listing[], now: num
         id: one.id,
         kind,
         title: clean(one.description || one.name || one.command) || 'Background process',
-        ...(one.command ? { command: clean(one.command, 200) } : {}),
+        ...(one.command ? { command: block(one.command, 4000, 80) } : {}),
         status: 'running',
         startedAt: now,
       })

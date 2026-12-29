@@ -4,7 +4,17 @@ import type { Board, Filter } from '../types'
 import { drawBoard, drawGlance, isBoardLive, type Motion } from './draw'
 import { hasEnded } from './model'
 
-export type LiveBoardProps = { board: Board; hasFineRows: boolean; isGlance: boolean }
+export type LiveBoardProps = {
+  board: Board
+  hasFineRows: boolean
+  isGlance: boolean
+  /** What was chosen before a page was opened, for the list to come back to. */
+  filter: Filter
+  open: string[]
+}
+
+/** What the list tells the plugin as a row is pressed. */
+export type Opened = { page: string; filter: Filter; open: string[] }
 
 /** What one drawing remembers: when it first saw each item, and saw it end, on its own clock. */
 type Memory = {
@@ -60,8 +70,8 @@ export default function LiveBoard(props: LiveBoardProps, surface: ClientSurface<
       changedAt: now,
       frames: 0,
     },
-    filter: 'request',
-    open: [],
+    filter: props.filter,
+    open: props.open,
   }
   const { memory } = local
 
@@ -98,9 +108,11 @@ export default function LiveBoard(props: LiveBoardProps, surface: ClientSurface<
     filter: local.filter,
     open: local.open,
     hasFineRows: props.hasFineRows,
+    hasCards: true,
     motion,
     onFilter: filter => change({ filter }),
     onToggle: id =>
       change({ open: local.open.includes(id) ? local.open.filter(one => one !== id) : [...local.open, id] }),
+    onOpen: id => surface.post({ page: id, filter: local.filter, open: local.open } satisfies Opened),
   })
 }

@@ -22,16 +22,20 @@ export type View = {
   open: readonly string[]
   /** Fine bars need a surface that draws part of a row; the terminal has whole rows only. */
   hasFineRows: boolean
+  /** Whether a Button may hold a whole row; where not, the row's name is the Button. */
+  hasCards: boolean
   motion: Motion
   onFilter: (filter: Filter) => void
   onToggle: (id: string) => void
+  /** Opens the page of one agent or process. */
+  onOpen: (id: string) => void
 }
 
-const BLUE = '#3b82f6'
+export const BLUE = '#3b82f6'
 const AMBER = '#d97706'
 const REST = '#94a3b8'
 
-const COLOR: Record<Status, Color> = {
+export const COLOR: Record<Status, Color> = {
   queued: AMBER,
   running: BLUE,
   waiting: AMBER,
@@ -41,7 +45,7 @@ const COLOR: Record<Status, Color> = {
   stopped: 'inactive',
 }
 
-const GLYPH: Record<Status, string> = {
+export const GLYPH: Record<Status, string> = {
   queued: '○',
   running: '●',
   waiting: '◐',
@@ -51,7 +55,7 @@ const GLYPH: Record<Status, string> = {
   stopped: '■',
 }
 
-const WORD: Record<Status, string> = {
+export const WORD: Record<Status, string> = {
   queued: 'Waiting to start',
   running: 'Running',
   waiting: 'Waiting',
@@ -286,6 +290,17 @@ function Item(props: ItemProps) {
   const endedFor = motion.sinceEnded(props.id)
   const isOpen = view.open.includes(props.id)
   const background = flash(status, endedFor)
+  const open = () => view.onOpen(props.id)
+  const name = (
+    <Text weight="semibold" dimColor={hasEnded(status)}>
+      {props.name}
+    </Text>
+  )
+  const mark = (
+    <Box width={2} flexShrink={0}>
+      <Text color={dotColor(status, motion)}>{glyphOf(status, endedFor)}</Text>
+    </Box>
+  )
 
   return (
     <Box
@@ -294,26 +309,37 @@ function Item(props: ItemProps) {
       {...(background === undefined ? {} : { backgroundColor: background })}
     >
       <Box gap="sm">
-        <Box width={2} flexShrink={0}>
-          <Text color={dotColor(status, motion)}>{glyphOf(status, endedFor)}</Text>
-        </Box>
-        <Box flexShrink={0}>
-          <Text weight="semibold" dimColor={hasEnded(status)}>
-            {props.name}
-          </Text>
-        </Box>
-        {props.badge ? (
-          <Box flexShrink={0}>
-            <Text color="merged" size="footnote">
-              {props.badge}
-            </Text>
+        {view.hasCards ? (
+          <Box flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
+            <Button key={`page:${props.id}`} plain label={`Open ${props.name}`} onPress={open}>
+              <Box gap="sm" width="100%">
+                {mark}
+                <Text wrap="truncate-end">
+                  {name}
+                  {props.badge ? <Text color="merged">{`  ${props.badge}`}</Text> : null}
+                  <Text dimColor>{`  ${props.task}`}</Text>
+                </Text>
+              </Box>
+            </Button>
           </Box>
-        ) : null}
-        <Box flexGrow={1} flexShrink={1} minWidth={0}>
-          <Text dimColor wrap="truncate-end">
-            {props.task}
-          </Text>
-        </Box>
+        ) : (
+          [
+            mark,
+            <Button key={`page:${props.id}`} plain onPress={open}>
+              {name}
+            </Button>,
+            props.badge ? (
+              <Text color="merged" size="footnote">
+                {props.badge}
+              </Text>
+            ) : null,
+            <Box flexGrow={1} flexShrink={1} minWidth={0}>
+              <Text dimColor wrap="truncate-end">
+                {props.task}
+              </Text>
+            </Box>,
+          ]
+        )}
         <Box flexShrink={0}>
           <Text dimColor tabular>
             {clock((props.endedAt ?? now) - props.startedAt)}
@@ -354,14 +380,17 @@ function agentActivity(loop: Loop): string | undefined {
   return now ?? loop.note ?? (loop.source === 'claude' ? 'Thinking' : 'Running')
 }
 
-function AgentItem({ kit, view, loop, depth }: { kit: Kit; view: View; loop: Loop; depth: number }) {
-  const { Text } = kit
-  const facts = [
-    WORD[loop.status],
+export function agentFacts(loop: Loop): string[] {
+  return [
     loop.toolCount > 0 && `${loop.toolCount} action${loop.toolCount === 1 ? '' : 's'}`,
     loop.tokens !== undefined && tokenText(loop.tokens),
     loop.model?.replace(/^claude-/, ''),
-  ].filter(Boolean)
+  ].filter((fact): fact is string => Boolean(fact))
+}
+
+function AgentItem({ kit, view, loop, depth }: { kit: Kit; view: View; loop: Loop; depth: number }) {
+  const { Text } = kit
+  const facts = [WORD[loop.status], ...agentFacts(loop)]
   const activity = agentActivity(loop)
 
   return (
@@ -393,7 +422,7 @@ function AgentItem({ kit, view, loop, depth }: { kit: Kit; view: View; loop: Loo
   )
 }
 
-const KIND: Record<Job['kind'], string> = { shell: 'Command', monitor: 'Monitor', workflow: 'Workflow' }
+export const KIND: Record<Job['kind'], string> = { shell: 'Command', monitor: 'Monitor', workflow: 'Workflow' }
 
 function JobItem({ kit, view, job }: { kit: Kit; view: View; job: Job }) {
   const { Text } = kit
@@ -453,11 +482,34 @@ function ago(ms: number): string {
   return ms < 5000 ? 'now' : `${clock(ms).split(' ')[0]} ago`
 }
 
+// A drawing may take 100,000 characters in all, and a full row takes over a thousand.
+const MAX_AGENT_ROWS = 40
+const MAX_JOB_ROWS = 20
+
+/** The first rows that fit, an open one taking the room of `openCost`. */
+function fitting<T>(rows: readonly T[], idOf: (row: T) => string, open: readonly string[], room: number, openCost: number): T[] {
+  let left = room
+
+  return rows.filter(row => (left -= open.includes(idOf(row)) ? openCost : 1) >= 0)
+}
+
+function More({ kit, count }: { kit: Kit; count: number }) {
+  const { Text } = kit
+
+  return count > 0 ? (
+    <Text dimColor size="footnote">
+      {`${count} more not shown`}
+    </Text>
+  ) : null
+}
+
 export function drawBoard(kit: Kit, view: View) {
   const { Box, Text, Button } = kit
   const { board, filter, now } = view
   const agents = agentRows(board, filter)
   const jobs = jobRows(board, filter)
+  const shownAgents = fitting(agents, row => row.loop.id, view.open, MAX_AGENT_ROWS, 6)
+  const shownJobs = fitting(jobs, job => job.id, view.open, MAX_JOB_ROWS, 2)
   const recent = [...board.happenings].sort((a, b) => b.at - a.at).slice(0, 5)
 
   return (
@@ -472,17 +524,19 @@ export function drawBoard(kit: Kit, view: View) {
       {agents.length > 0 ? (
         <Box flexDirection="column">
           <Heading kit={kit} title="Subagents" note={tallyText(tally(agents.map(row => row.loop)))} />
-          {agents.map(row => (
+          {shownAgents.map(row => (
             <AgentItem kit={kit} view={view} loop={row.loop} depth={row.depth} />
           ))}
+          <More kit={kit} count={agents.length - shownAgents.length + (board.unlisted?.agents ?? 0)} />
         </Box>
       ) : null}
       {jobs.length > 0 ? (
         <Box flexDirection="column">
           <Heading kit={kit} title="Background processes" note={tallyText(tally(jobs))} />
-          {jobs.map(job => (
+          {shownJobs.map(job => (
             <JobItem kit={kit} view={view} job={job} />
           ))}
+          <More kit={kit} count={jobs.length - shownJobs.length + (board.unlisted?.jobs ?? 0)} />
         </Box>
       ) : null}
       {agents.length === 0 && jobs.length === 0 ? <Text dimColor>{EMPTY[filter]}</Text> : null}

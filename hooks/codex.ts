@@ -62,7 +62,7 @@ function ensureChild(board: Board, parent: Loop, key: string, name: string | und
 
 // ---------------------------------------------------------------- `codex exec --json`
 
-type Item = Readonly<Record<string, unknown>> & { id?: string; type?: string; status?: string }
+export type Item = Readonly<Record<string, unknown>> & { id?: string; type?: string; status?: string }
 
 const CHILD: Record<string, Status> = {
   pending_init: 'queued',
@@ -74,7 +74,7 @@ const CHILD: Record<string, Status> = {
   not_found: 'done',
 }
 
-function itemWords(item: Item): { doing: string; did: string } | undefined {
+export function itemWords(item: Item): { doing: string; did: string } | undefined {
   switch (item.type) {
     case 'command_execution':
       return { doing: `Running ${shellWords(item.command)}`, did: `Ran ${shellWords(item.command)}` }

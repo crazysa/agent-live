@@ -32,6 +32,8 @@ export type Loop = {
   model?: string
   toolCount: number
   actions: Action[]
+  /** The file its job writes its log to, where one is known. */
+  logPath?: string
 }
 
 /** One background process the session started. */
@@ -87,11 +89,47 @@ export type Board = {
   jobs: Job[]
   steps: Step[]
   happenings: Happening[]
+  /** The one whose page is open, kept while newer ones push the rest out. */
+  pinned?: string
+  /** How many the list was not even sent, for want of room. */
+  unlisted?: { agents: number; jobs: number }
   /** When this copy was written, on the session's clock. */
   at: number
 }
 
 export type Filter = 'request' | 'live' | 'all'
+
+/** One entry of a page's log: what an agent was told or said, or a step it took. */
+export type Entry = {
+  id: string
+  kind: 'asked' | 'said' | 'step'
+  text: string
+  status?: 'running' | 'done' | 'failed'
+  /** The command, path or arguments behind a step. */
+  input?: string
+  /** The start of what came back. */
+  output?: string
+  at?: number
+  endedAt?: number
+}
+
+/** The details and the log of one subagent or process, read while its page is open. */
+export type Page = {
+  /** Whose it is; empty while the list shows. */
+  id: string
+  isLong: boolean
+  isLoading: boolean
+  /** The whole task or command. */
+  ask?: string
+  entries: Entry[]
+  /** The newest lines of raw output, oldest first. */
+  lines: string[]
+  /** More came before what is held here. */
+  isCut: boolean
+  path?: string
+  /** Why there is no log, or what it lacks. */
+  note?: string
+}
 
 declare module 'claude-code' {
   interface PluginState {
@@ -101,6 +139,7 @@ declare module 'claude-code' {
       open: string[]
       beat: number
       isClosed: boolean
+      page: Shaped<Page>
     }
   }
 }
