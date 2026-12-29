@@ -1,0 +1,9 @@
+{
+  "name": "agent-live",
+  "version": "0.1.0",
+  "description": "A live pane showing what the main agent, its subagents (Claude and Codex) and background processes are doing.",
+  "author": { "name": "crazysa", "url": "https://github.com/crazysa" },
+  "repository": "https://github.com/crazysa/agent-live",
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}

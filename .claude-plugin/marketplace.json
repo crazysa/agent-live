@@ -1,0 +1,14 @@
+{
+  "name": "agent-live",
+  "description": "Agents live: a pane that shows what your Claude Code agents are doing",
+  "owner": {
+    "name": "crazysa"
+  },
+  "plugins": [
+    {
+      "name": "agent-live",
+      "source": "./",
+      "description": "A live pane of what the main agent, its subagents, Codex agents and background processes are doing"
+    }
+  ]
+}
